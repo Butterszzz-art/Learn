@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getWeeklyRecap, recapShareText } from "@/lib/weekly";
 import { ShareTextButton } from "@/components/ShareTextButton";
+import { StartDuelButton } from "@/components/StartDuelButton";
 import { Icon } from "@/components/Icon";
 import { getLatestMonthlyForUser, periodLabel } from "@/lib/monthly";
 import type { MonthlyEntry } from "@/lib/monthly";
@@ -112,6 +113,16 @@ export default async function WeekPage() {
             </li>
           )}
         </ul>
+      )}
+
+      {r.quizAnswered > 0 && (
+        <section className="card mt-4 !p-5" aria-labelledby="duel-heading">
+          <h2 id="duel-heading" className="font-display text-lg font-bold">Duel a friend</h2>
+          <p className="mb-3 mt-1 text-sm text-neuron-muted">
+            Five quick questions from what you read this week. You play first, then send the link. Friends don&apos;t need an account, and everyone sees the answers explained at the end.
+          </p>
+          <StartDuelButton />
+        </section>
       )}
 
       <MonthlySection entries={monthly} />

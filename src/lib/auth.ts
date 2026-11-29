@@ -276,6 +276,10 @@ export async function deleteAccount(userId: number): Promise<void> {
     "DELETE FROM user_cards WHERE user_id = ?",
     "DELETE FROM card_responses WHERE user_id = ?",
     "DELETE FROM user_milestones WHERE user_id = ?",
+    // Duels this person started go with everyone's entries in them; their own entries in others' duels go too.
+    "DELETE FROM duel_entries WHERE duel_id IN (SELECT id FROM duels WHERE creator_user_id = ?)",
+    "DELETE FROM duels WHERE creator_user_id = ?",
+    "DELETE FROM duel_entries WHERE user_id = ?",
     "DELETE FROM user_concepts WHERE user_id = ?",
     "DELETE FROM push_subscriptions WHERE user_id = ?",
     "DELETE FROM syllabus_topics WHERE syllabus_id IN (SELECT id FROM syllabi WHERE user_id = ?)",

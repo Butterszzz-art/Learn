@@ -174,6 +174,25 @@ const TABLES = [
     reached_at TEXT NOT NULL,
     PRIMARY KEY (user_id, interest_id, level, part)
   );`,
+  `CREATE TABLE IF NOT EXISTS duels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    creator_user_id INTEGER NOT NULL,
+    card_ids TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );`,
+  `CREATE TABLE IF NOT EXISTS duel_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    duel_id INTEGER NOT NULL,
+    user_id INTEGER,
+    name TEXT NOT NULL,
+    answers TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    ip_hash TEXT,
+    entry_token TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+  );`,
   `CREATE TABLE IF NOT EXISTS error_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,
@@ -215,6 +234,9 @@ const INDEXES = [
   `CREATE INDEX IF NOT EXISTS cards_concept_idx ON cards(concept_id);`,
   `CREATE INDEX IF NOT EXISTS user_cards_seen_idx ON user_cards(user_id, seen_at);`,
   `CREATE INDEX IF NOT EXISTS card_responses_card_idx ON card_responses(card_id);`,
+  `CREATE INDEX IF NOT EXISTS duels_creator_idx ON duels(creator_user_id, created_at);`,
+  `CREATE INDEX IF NOT EXISTS duel_entries_duel_idx ON duel_entries(duel_id, score);`,
+  `CREATE INDEX IF NOT EXISTS duel_entries_ip_idx ON duel_entries(ip_hash, created_at);`,
   `CREATE INDEX IF NOT EXISTS user_cards_saved_idx ON user_cards(user_id, saved);`,
   `CREATE INDEX IF NOT EXISTS user_concepts_due_idx ON user_concepts(user_id, due);`,
   `CREATE INDEX IF NOT EXISTS ai_usage_user_idx ON ai_usage(user_id, created_at);`,

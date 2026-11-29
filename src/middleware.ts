@@ -14,6 +14,7 @@ const PUBLIC_PREFIXES = [
   "/privacy",
   "/terms",
   "/s/", // public share pages
+  "/d/", // friend duels, playable without an account
   "/api/auth/",
   "/api/og/",
   "/api/public/",

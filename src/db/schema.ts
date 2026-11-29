@@ -930,6 +930,29 @@ export const userMilestones = sqliteTable(
   (t) => ({ pk: primaryKey({ columns: [t.userId, t.interestId, t.level, t.part] }) })
 );
 
+// duels — a friend duel: a fixed set of quick checks anyone with the link can
+// play (see lib/duels.ts). duel_entries holds each player's score.
+export const duels = sqliteTable("duels", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull().unique(),
+  creatorUserId: integer("creator_user_id").notNull(),
+  cardIds: text("card_ids").notNull(), // JSON number[]
+  createdAt: text("created_at").notNull(),
+});
+
+export const duelEntries = sqliteTable("duel_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  duelId: integer("duel_id").notNull(),
+  userId: integer("user_id"), // null for a friend without an account
+  name: text("name").notNull(),
+  answers: text("answers").notNull(), // JSON number[]
+  score: integer("score").notNull(),
+  total: integer("total").notNull(),
+  ipHash: text("ip_hash"), // for rate limiting only
+  entryToken: text("entry_token").notNull().unique(),
+  createdAt: text("created_at").notNull(),
+});
+
 export const errorLog = sqliteTable("error_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: integer("user_id"),
