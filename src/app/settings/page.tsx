@@ -6,6 +6,7 @@ import { pushEnabled } from "@/lib/push";
 import { isNativeAppRequest } from "@/lib/nativeApp";
 import { InterestPicker } from "@/components/InterestPicker";
 import { PrefsForm } from "@/components/PrefsForm";
+import { VoiceSettings } from "@/components/VoiceSettings";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { SignOutButton } from "@/components/SignOutButton";
 import { SyllabusManager } from "@/components/SyllabusManager";
@@ -30,6 +31,12 @@ export default async function SettingsPage() {
       <section className="mt-8" aria-labelledby="prefs-heading">
         <h2 id="prefs-heading" className="mb-4 font-display text-xl font-bold">Preferences</h2>
         <div className="card"><PrefsForm initial={user.prefs} pushAvailable={pushEnabled() && !isNativeAppRequest()} /></div>
+      </section>
+
+      <section className="mt-10 scroll-mt-6" id="listen" aria-labelledby="listen-heading">
+        <h2 id="listen-heading" className="font-display text-xl font-bold">Listen mode</h2>
+        <p className="mb-4 mt-1 text-sm text-neuron-muted">How cards sound when they&apos;re read aloud. Saved on this device.</p>
+        <div className="card"><VoiceSettings /></div>
       </section>
 
       <section className="mt-10 scroll-mt-6" id="interests" aria-labelledby="interests-heading">

@@ -10,7 +10,7 @@ import { AskSheet, DeepDiveSheet, ReportSheet, TrustSheet } from "./Sheets";
 import { MuteNotices } from "../MuteNotices";
 import { Icon } from "../Icon";
 import { spokenSegments } from "@/lib/spoken";
-import { speakSegments, speechSupported } from "@/lib/speech";
+import { loadVoices, speakSegments, speechSupported } from "@/lib/speech";
 import type { MuteNoticeItem } from "../MuteNotices";
 import type { DailyState } from "@/lib/daily";
 import { MonthlyBanner } from "@/components/MonthlyBanner";
@@ -68,7 +68,12 @@ export function FeedClient({
   const [doneToday, setDoneToday] = useState(daily?.seenToday ?? 0);
   const dailyConcepts = useRef<string[]>([]);
   const [canListen, setCanListen] = useState(false);
-  useEffect(() => setCanListen(speechSupported()), []);
+  useEffect(() => {
+    const ok = speechSupported();
+    setCanListen(ok);
+    // Some browsers load their voices late; warm the list so the first card already uses the chosen one.
+    if (ok) loadVoices().catch(() => {});
+  }, []);
   const [sheet, setSheet] = useState<{ type: "dive"; id: number } | { type: "ask"; card: FeedCard } | { type: "report"; card: FeedCard } | { type: "trust"; card: FeedCard } | null>(null);
 
   const scroller = useRef<HTMLDivElement>(null);
