@@ -166,6 +166,14 @@ const TABLES = [
     created_at TEXT NOT NULL DEFAULT (current_timestamp),
     PRIMARY KEY (user_id, card_id)
   );`,
+  `CREATE TABLE IF NOT EXISTS user_milestones (
+    user_id INTEGER NOT NULL,
+    interest_id INTEGER NOT NULL,
+    level TEXT NOT NULL,
+    part INTEGER NOT NULL,
+    reached_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, interest_id, level, part)
+  );`,
   `CREATE TABLE IF NOT EXISTS error_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,

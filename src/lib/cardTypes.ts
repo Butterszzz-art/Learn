@@ -1,6 +1,8 @@
 // Client-safe types for feed cards. No server imports here — client
 // components import this file directly.
 import type { CardType, Level } from "@/db/schema";
+import type { TrustChip } from "./trust";
+import type { PathPosition } from "./path";
 
 export type SourceBadge = "peer-reviewed" | "preprint" | "journalism" | "ai-roundup";
 
@@ -69,7 +71,7 @@ export interface GamePayload {
 }
 
 /** Kinds that exist only in a person's feed, built on the fly. */
-export type SyntheticKind = "review" | "recap" | "chapter" | "brewing" | "caughtup" | "dailydone";
+export type SyntheticKind = "review" | "recap" | "chapter" | "brewing" | "caughtup" | "dailydone" | "milestone";
 
 export interface FeedCard {
   key: string; // unique within a feed session
@@ -88,6 +90,10 @@ export interface FeedCard {
   explore: boolean; // from outside the reader's chosen interests
   saved: boolean;
   aiGenerated: boolean;
+  /** Header label for the "How we know this" panel; absent on synthetic cards. */
+  trust?: TrustChip | null;
+  /** Where this card's entry sits on the reader's path through its series. */
+  path?: PathPosition | null;
 }
 
 export const CARD_KIND_LABELS: Record<FeedCard["kind"], string> = {
@@ -108,6 +114,7 @@ export const CARD_KIND_LABELS: Record<FeedCard["kind"], string> = {
   brewing: "On its way",
   caughtup: "All caught up",
   dailydone: "Today's set done",
+  milestone: "Part complete",
 };
 
 /** Events the client reports about a card. */

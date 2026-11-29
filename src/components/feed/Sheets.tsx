@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { FeedCard } from "@/lib/cardTypes";
-import { postJson } from "@/lib/ui";
+import { postJson, formatDate } from "@/lib/ui";
+import type { Provenance } from "@/lib/trust";
 import { Icon } from "../Icon";
 import { Markdown } from "../Markdown";
 
@@ -218,6 +219,140 @@ export function ReportSheet({ card, deepDiveId, onClose }: { card?: FeedCard; de
             {state === "sending" ? "Sending…" : "Send report"}
           </button>
         </form>
+      )}
+    </Sheet>
+  );
+}
+
+function TrustSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-5 border-t border-neuron-border pt-4 first:mt-0 first:border-t-0 first:pt-0">
+      <h3 className="eyebrow mb-2">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** "How we know this": where a card came from, what it rests on, and how it was checked. */
+export function TrustSheet({ card, onClose, onReport, onOpenDeepDive }: { card: FeedCard; onClose: () => void; onReport?: () => void; onOpenDeepDive?: (id: number) => void }) {
+  const [data, setData] = useState<Provenance | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (card.cardId === null) return;
+    let cancelled = false;
+    fetch(`/api/cards/${card.cardId}/trust`)
+      .then(async (r) => {
+        const j = await r.json().catch(() => null);
+        if (cancelled) return;
+        if (!r.ok) setError(j?.error ?? "Couldn't load this.");
+        else setData(j);
+      })
+      .catch(() => !cancelled && setError("You appear to be offline."));
+    return () => {
+      cancelled = true;
+    };
+  }, [card.cardId]);
+
+  return (
+    <Sheet title="How we know this" onClose={onClose}>
+      {error && <p className="error-text">{error}</p>}
+      {!data && !error && <p className="text-neuron-muted" role="status">Loading…</p>}
+      {data && (
+        <div>
+          <TrustSection title="How this card was made">
+            <p className="text-[15px] leading-relaxed">{data.howMade}</p>
+            <p className="mt-2 text-xs text-neuron-muted">
+              {data.aiWritten ? "AI-written" : "Hand-written"}
+              {data.entry ? ` · entry written ${formatDate(data.entry.writtenAt)}` : data.writtenAt ? ` · added ${formatDate(data.writtenAt)}` : ""}
+            </p>
+          </TrustSection>
+
+          {data.primary && (
+            <TrustSection title="The source">
+              <a href={data.primary.url} target="_blank" rel="noopener noreferrer" className="font-bold text-neuron-accent">
+                {data.primary.title} <Icon name="external" className="inline h-3.5 w-3.5" />
+              </a>
+              <p className="mt-1 text-sm text-neuron-muted">
+                {[data.primary.journal ?? data.primary.sourceName, formatDate(data.primary.publishedAt), data.primary.authors].filter(Boolean).join(" · ")}
+              </p>
+              {data.primary.doi && <p className="mt-1 text-xs text-neuron-muted">DOI {data.primary.doi}</p>}
+              <div className="mt-3 rounded-2xl bg-neuron-surface2 p-3">
+                <p className="text-sm font-extrabold">{data.primary.badgeLabel}</p>
+                <p className="mt-1 text-sm leading-relaxed text-neuron-muted">{data.primary.badgeExplainer}</p>
+              </div>
+            </TrustSection>
+          )}
+
+          {data.check && (
+            <TrustSection title="Source check">
+              <p className="flex items-start gap-2 text-[15px] font-semibold">
+                {data.check.score !== null && data.check.score >= 4 && <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-neuron-accent3" />}
+                {data.check.verdict}
+                {data.check.score !== null && <span className="ml-auto shrink-0 text-xs font-bold text-neuron-muted">{data.check.score} / 5</span>}
+              </p>
+              {data.check.summary && <p className="mt-1 text-sm text-neuron-muted">Reviewer&apos;s note: {data.check.summary}</p>}
+              {data.check.unconfirmed.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-sm font-bold">Claims the reviewer couldn&apos;t confirm from the sources</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-neuron-muted">
+                    {data.check.unconfirmed.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {data.check.deadLinks && <p className="mt-2 text-xs text-neuron-muted">At check time: {data.check.deadLinks}.</p>}
+              <p className="mt-3 text-xs text-neuron-muted">
+                Before an entry reaches anyone, its links are opened and a second AI model reads it against the source text. Entries scoring under 3 are held back for a person to review.
+              </p>
+            </TrustSection>
+          )}
+
+          {data.sources.length > 0 && (
+            <TrustSection title={`Sources (${data.sources.length})`}>
+              <ul className="space-y-2 text-sm">
+                {data.sources.map((s) => (
+                  <li key={s.url}>
+                    <a href={s.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-neuron-accent">
+                      {s.title}
+                    </a>
+                    {s.host && <span className="ml-1.5 text-xs text-neuron-muted">{s.host}</span>}
+                  </li>
+                ))}
+              </ul>
+            </TrustSection>
+          )}
+
+          {data.caveats.length > 0 && (
+            <TrustSection title="Worth knowing">
+              <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-neuron-muted">
+                {data.caveats.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </TrustSection>
+          )}
+
+          <TrustSection title="Spotted a problem?">
+            <p className="text-sm text-neuron-muted">
+              {data.openReports > 0
+                ? `${data.openReports} reader report${data.openReports === 1 ? " is" : "s are"} waiting for a person to look at this. Cards reported by several readers are hidden until then.`
+                : "No open reports. Cards reported by several readers are hidden until a person has looked."}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {onReport && (
+                <button type="button" className="btn-secondary" onClick={onReport}>
+                  Report a problem
+                </button>
+              )}
+              {data.entry && onOpenDeepDive && (
+                <button type="button" className="btn-secondary" onClick={() => onOpenDeepDive(data.entry!.id)}>
+                  Read the full entry
+                </button>
+              )}
+            </div>
+          </TrustSection>
+        </div>
       )}
     </Sheet>
   );

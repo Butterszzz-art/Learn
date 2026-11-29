@@ -14,6 +14,10 @@ import type { CardEvent, FeedCard } from "./cardTypes";
 import { getDueConcepts, gradeConcept, markConceptSeen } from "./learning";
 import { planWork } from "./engine/scheduler";
 import { isMuted, sweepIfDue } from "./mutes";
+import { trustChip } from "./trust";
+import { pathPositions, getSeriesPaths, takeNewMilestones } from "./progress";
+import type { Milestone } from "./progress";
+import { LEVEL_LABELS } from "@/db/schema";
 
 const PER_SERIES_LIMIT = 30; // unseen deep-dive cards considered per (interest, level)
 const PER_INTEREST_OTHER_LIMIT = 25; // unseen news / fact cards considered per interest
@@ -239,39 +243,88 @@ async function hydrate(rows: { card: CardRow; explore: boolean }[], userId: numb
   const fallbackItemIds = rows
     .filter((r) => r.card.type === "paper" && r.card.itemId !== null && r.card.body.trim().endsWith("…"))
     .map((r) => r.card.itemId as number);
-  const [interestNames, conceptNames, diveTopics, savedRes, rawSnippets] = await Promise.all([
+  const [interestNames, conceptNames, diveRes, savedRes, rawSnippets, positions] = await Promise.all([
     nameMap("interests", "name", interestIds),
     nameMap("concepts", "name", conceptIds),
-    nameMap("deep_dives", "topic", diveIds),
+    diveIds.length
+      ? client.execute({
+          sql: `SELECT id, topic, sources, quality_score FROM deep_dives WHERE id IN (${marks(diveIds.length)})`,
+          args: diveIds,
+        })
+      : Promise.resolve(null),
     client.execute({
       sql: `SELECT card_id FROM user_cards WHERE user_id = ? AND saved = 1 AND card_id IN (${marks(cardIds.length)})`,
       args: [userId, ...cardIds],
     }),
     nameMap("items", "raw_snippet", fallbackItemIds),
+    pathPositions(userId, diveIds),
   ]);
+  const diveTopics = new Map<number, string>();
+  const diveTrust = new Map<number, { sourceCount: number; qualityScore: number | null }>();
+  for (const r of (diveRes?.rows ?? []) as any[]) {
+    diveTopics.set(Number(r.id), r.topic);
+    let sourceCount = 0;
+    try {
+      const list = JSON.parse(r.sources ?? "[]");
+      sourceCount = Array.isArray(list) ? list.length : 0;
+    } catch {}
+    diveTrust.set(Number(r.id), { sourceCount, qualityScore: r.quality_score === null ? null : Number(r.quality_score) });
+  }
   const fullBody = (c: CardRow): string => {
     const raw = c.itemId !== null ? rawSnippets.get(c.itemId) : undefined;
     return raw && raw.trim().length > c.body.trim().length ? clipAt(raw, 4000) : c.body;
   };
   const saved = new Set((savedRes.rows as any[]).map((r) => Number(r.card_id)));
-  return rows.map(({ card: c, explore }) => ({
-    key: `c${c.id}`,
-    kind: c.type,
-    cardId: c.id,
-    interestId: c.interestId,
-    interestName: c.interestId !== null ? interestNames.get(c.interestId) ?? null : null,
-    level: c.level,
-    title: c.title,
-    body: fullBody(c),
-    payload: { ...parsePayload(c.payload), ...(c.itemId !== null ? { itemId: c.itemId } : {}) },
-    conceptId: c.conceptId,
-    conceptName: c.conceptId !== null ? conceptNames.get(c.conceptId) ?? null : null,
-    deepDiveId: c.deepDiveId,
-    deepDiveTopic: c.deepDiveId !== null ? diveTopics.get(c.deepDiveId) ?? null : null,
-    explore,
-    saved: saved.has(c.id),
-    aiGenerated: AI_WRITTEN.includes(c.type),
-  }));
+  return rows.map(({ card: c, explore }) => {
+    const payload = parsePayload(c.payload);
+    const dive = c.deepDiveId !== null ? diveTrust.get(c.deepDiveId) : undefined;
+    return {
+      key: `c${c.id}`,
+      kind: c.type,
+      cardId: c.id,
+      interestId: c.interestId,
+      interestName: c.interestId !== null ? interestNames.get(c.interestId) ?? null : null,
+      level: c.level,
+      title: c.title,
+      body: fullBody(c),
+      payload: { ...payload, ...(c.itemId !== null ? { itemId: c.itemId } : {}) },
+      conceptId: c.conceptId,
+      conceptName: c.conceptId !== null ? conceptNames.get(c.conceptId) ?? null : null,
+      deepDiveId: c.deepDiveId,
+      deepDiveTopic: c.deepDiveId !== null ? diveTopics.get(c.deepDiveId) ?? null : null,
+      explore,
+      saved: saved.has(c.id),
+      aiGenerated: AI_WRITTEN.includes(c.type),
+      trust: trustChip({ kind: c.type, badge: payload.badge ?? null, sourceCount: dive?.sourceCount, qualityScore: dive?.qualityScore }),
+      path: c.deepDiveId !== null ? positions.get(c.deepDiveId) ?? null : null,
+    };
+  });
+}
+
+/** The completion moment for a finished part of a series. */
+function milestoneCard(m: Milestone): FeedCard {
+  const ideas =
+    m.conceptsMet === 0
+      ? ""
+      : ` You met ${m.conceptsMet} idea${m.conceptsMet === 1 ? "" : "s"} along the way${m.conceptsSolid > 0 ? `, and ${m.conceptsSolid} ${m.conceptsSolid === 1 ? "is" : "are"} already solid in memory` : ""}.`;
+  return {
+    key: `milestone-${m.interestId}-${m.level}-${m.part}`,
+    kind: "milestone",
+    cardId: null,
+    interestId: m.interestId,
+    interestName: m.interestName,
+    level: m.level,
+    title: `Part ${m.part} of ${m.interestName}, done`,
+    body: `${m.entries} entries read at the “${LEVEL_LABELS[m.level]}” level.${ideas}`,
+    payload: { part: m.part, concepts: m.concepts, nextTopic: m.nextTopic, conceptsMet: m.conceptsMet, conceptsSolid: m.conceptsSolid },
+    conceptId: null,
+    conceptName: null,
+    deepDiveId: null,
+    deepDiveTopic: null,
+    explore: false,
+    saved: false,
+    aiGenerated: false,
+  };
 }
 
 /** Due reviews as feed cards: a quiz on the concept if one exists, else a recall prompt. */
@@ -430,6 +483,12 @@ export async function getFeedPage(user: CurrentUser, req: FeedRequest = {}): Pro
     if (firstPage) {
       const chapter = await buildChapterCard(user.id);
       if (chapter && !excludeKeys.has(chapter.key)) cards.splice(Math.min(2, cards.length), 0, chapter);
+    }
+    // A part of a series was just finished: lead the page with it.
+    const milestones = await takeNewMilestones(user.id, await getSeriesPaths(user.id, interests)).catch(() => []);
+    for (const m of milestones) {
+      const card = milestoneCard(m);
+      if (!excludeKeys.has(card.key)) cards.unshift(card);
     }
   }
 
