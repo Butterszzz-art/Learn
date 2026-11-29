@@ -914,6 +914,20 @@ export const pushSubscriptions = sqliteTable("push_subscriptions", {
     .default(sql`(current_timestamp)`),
 });
 
+// user_milestones — parts of a series a person has finished (see lib/path.ts).
+// One row per part, so each part's completion card is shown once.
+export const userMilestones = sqliteTable(
+  "user_milestones",
+  {
+    userId: integer("user_id").notNull(),
+    interestId: integer("interest_id").notNull(),
+    level: text("level").$type<Level>().notNull(),
+    part: integer("part").notNull(),
+    reachedAt: text("reached_at").notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.userId, t.interestId, t.level, t.part] }) })
+);
+
 export const errorLog = sqliteTable("error_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: integer("user_id"),

@@ -6,7 +6,7 @@ import { CardView } from "./CardView";
 import { SummaryLengthProvider } from "./SummaryLength";
 import type { SummaryLength } from "@/lib/summaryLength";
 import type { CardHandlers } from "./CardView";
-import { AskSheet, DeepDiveSheet, ReportSheet } from "./Sheets";
+import { AskSheet, DeepDiveSheet, ReportSheet, TrustSheet } from "./Sheets";
 import { MuteNotices } from "../MuteNotices";
 import { Icon } from "../Icon";
 import { spokenSegments } from "@/lib/spoken";
@@ -69,7 +69,7 @@ export function FeedClient({
   const dailyConcepts = useRef<string[]>([]);
   const [canListen, setCanListen] = useState(false);
   useEffect(() => setCanListen(speechSupported()), []);
-  const [sheet, setSheet] = useState<{ type: "dive"; id: number } | { type: "ask"; card: FeedCard } | { type: "report"; card: FeedCard } | null>(null);
+  const [sheet, setSheet] = useState<{ type: "dive"; id: number } | { type: "ask"; card: FeedCard } | { type: "report"; card: FeedCard } | { type: "trust"; card: FeedCard } | null>(null);
 
   const scroller = useRef<HTMLDivElement>(null);
   const loading = useRef(false);
@@ -363,6 +363,7 @@ export function FeedClient({
       onOpenDeepDive: (id) => setSheet({ type: "dive", id }),
       onAsk: (card) => setSheet({ type: "ask", card }),
       onReport: (card) => setSheet({ type: "report", card }),
+      onTrust: (card) => setSheet({ type: "trust", card }),
       onRefresh: () => loadMore(),
     }),
     [onEvent, loadMore]
@@ -434,6 +435,14 @@ export function FeedClient({
       {sheet?.type === "dive" && <DeepDiveSheet deepDiveId={sheet.id} onClose={() => setSheet(null)} />}
       {sheet?.type === "ask" && <AskSheet card={sheet.card} onClose={() => setSheet(null)} />}
       {sheet?.type === "report" && <ReportSheet card={sheet.card} onClose={() => setSheet(null)} />}
+      {sheet?.type === "trust" && (
+        <TrustSheet
+          card={sheet.card}
+          onClose={() => setSheet(null)}
+          onReport={() => setSheet({ type: "report", card: sheet.card })}
+          onOpenDeepDive={(id) => setSheet({ type: "dive", id })}
+        />
+      )}
     </div>
     </SummaryLengthProvider>
   );

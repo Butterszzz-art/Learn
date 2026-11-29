@@ -15,7 +15,7 @@ const TABS: { href: string; label: string; icon: IconName; match: (p: string) =>
     href: "/me",
     label: "Me",
     icon: "me",
-    match: (p) => ["/me", "/map", "/saved", "/settings", "/upgrade", "/admin"].some((x) => p.startsWith(x)),
+    match: (p) => ["/me", "/map", "/path", "/saved", "/settings", "/upgrade", "/admin"].some((x) => p.startsWith(x)),
   },
 ];
 

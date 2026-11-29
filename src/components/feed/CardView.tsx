@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { FeedCard, CardEventName } from "@/lib/cardTypes";
 import { CARD_KIND_LABELS, SOURCE_BADGE_LABELS } from "@/lib/cardTypes";
 import type { SourceBadge, CrowdStats } from "@/lib/cardTypes";
+import type { TrustChip } from "@/lib/trust";
+import type { PathPosition } from "@/lib/path";
 import { LEVEL_LABELS } from "@/db/schema";
 import { interestStyle, formatDate, postJson } from "@/lib/ui";
 import { Icon } from "../Icon";
@@ -23,8 +25,15 @@ export interface CardHandlers {
   onOpenDeepDive: (deepDiveId: number, card: FeedCard) => void;
   onAsk: (card: FeedCard) => void;
   onReport: (card: FeedCard) => void;
+  onTrust: (card: FeedCard) => void; // "How we know this"
   onRefresh: () => void; // re-ask the server for more (brewing / caught-up cards)
 }
+
+const CHIP_TONE: Record<TrustChip["tone"], string> = {
+  strong: "border-neuron-accent3/50 bg-neuron-accent3/10 text-neuron-accent3",
+  neutral: "border-neuron-border bg-neuron-surface2 text-neuron-muted",
+  caution: "border-neuron-warn/50 bg-neuron-warn/10 text-neuron-warn",
+};
 
 const BADGE_TONE: Record<SourceBadge, string> = {
   "peer-reviewed": "border-neuron-accent3/50 bg-neuron-accent3/10 text-neuron-accent3",
@@ -47,7 +56,7 @@ function Highlighted({ text, term }: { text: string; term?: string }) {
   );
 }
 
-function Header({ card }: { card: FeedCard }) {
+function Header({ card, onTrust }: { card: FeedCard; onTrust: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {card.interestName && (
@@ -58,7 +67,43 @@ function Header({ card }: { card: FeedCard }) {
       )}
       <span className="eyebrow">{card.kind === "quiz" && card.payload.drillLabel ? card.payload.drillLabel : CARD_KIND_LABELS[card.kind]}</span>
       {card.explore && <span className="pill">Outside your interests</span>}
+      {card.trust && card.cardId !== null && (
+        <button
+          type="button"
+          onClick={onTrust}
+          className={`ml-auto inline-flex min-h-[32px] items-center gap-1 rounded-full border px-3 text-xs font-extrabold transition hover:brightness-110 ${CHIP_TONE[card.trust.tone]}`}
+          aria-label={`${card.trust.label}. How we know this`}
+        >
+          {card.trust.tone === "strong" && <Icon name="check" className="h-3.5 w-3.5" />}
+          {card.trust.label}
+        </button>
+      )}
     </div>
+  );
+}
+
+/** Where this card's entry sits in the reader's path through the series, as a row of slots. */
+function PathStrip({ path, interestName }: { path: PathPosition; interestName: string | null }) {
+  return (
+    <Link
+      href={`/path#field-${path.interestId}`}
+      className="mb-2 flex min-h-[32px] items-center gap-3 rounded-xl text-xs font-bold text-neuron-muted hover:text-neuron-text"
+      aria-label={`${interestName ?? "This field"}, part ${path.part}: entry ${path.index} of ${path.size}, ${path.doneInPart} finished. See your path.`}
+    >
+      <span className="shrink-0">
+        Part {path.part} · {path.index} of {path.size}
+      </span>
+      <span className="flex flex-1 gap-1" aria-hidden>
+        {path.slots.map((slot, i) => (
+          <span
+            key={i}
+            className={`h-1.5 flex-1 rounded-full ${
+              slot === "done" ? "bg-[var(--ic)]" : slot === "here" ? "bg-[var(--ic)] opacity-50 ring-1 ring-[var(--ic)]" : "bg-neuron-surface2"
+            }`}
+          />
+        ))}
+      </span>
+    </Link>
   );
 }
 
@@ -480,6 +525,8 @@ function Body({ card, handlers }: { card: FeedCard; handlers: CardHandlers }) {
           </Link>
         </div>
       );
+    case "milestone":
+      return <MilestoneBody card={card} />;
     case "brewing":
       return <Brewing card={card} onRefresh={handlers.onRefresh} />;
     case "caughtup":
@@ -689,6 +736,53 @@ function DailyDone({ card, onNext }: { card: FeedCard; onNext?: () => void }) {
   );
 }
 
+/** The completion moment for a finished part of a series: what it added up to, and what's next. */
+function MilestoneBody({ card }: { card: FeedCard }) {
+  const p = card.payload;
+  useEffect(() => {
+    try {
+      tap();
+    } catch {}
+  }, []);
+  return (
+    <div className="w-full text-center">
+      <div aria-hidden className="mx-auto flex w-40 gap-1">
+        {Array.from({ length: 10 }, (_, i) => (
+          <span key={i} className="h-2 flex-1 rounded-full bg-[var(--ic)]" />
+        ))}
+      </div>
+      <p className="eyebrow mt-5">{card.interestName}</p>
+      <h2 className="mt-2 font-display text-3xl font-bold">{card.title}</h2>
+      <p className="mt-3 text-base text-neuron-muted">{card.body}</p>
+      {Array.isArray(p.concepts) && p.concepts.length > 0 && (
+        <ul className="mt-4 flex flex-wrap justify-center gap-2">
+          {p.concepts.map((c: string) => (
+            <li key={c} className="pill !text-neuron-text">
+              {c}
+            </li>
+          ))}
+        </ul>
+      )}
+      {p.conceptsMet > p.conceptsSolid && (
+        <p className="mt-4 text-sm text-neuron-muted">Reviews will bring back the rest over the coming weeks. That&apos;s what makes them stick.</p>
+      )}
+      {p.nextTopic && (
+        <p className="mt-4 text-sm font-semibold">
+          Part {Number(p.part) + 1} opens with “{p.nextTopic}”.
+        </p>
+      )}
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <Link href={`/path#field-${card.interestId}`} className="btn-secondary">
+          See your path
+        </Link>
+        <Link href="/map" className="btn-secondary">
+          Knowledge map
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function GameBody({ card }: { card: FeedCard }) {
   const [shown, setShown] = useState(false);
   return (
@@ -745,7 +839,7 @@ export function CardView({
   listening?: boolean;
   onNext?: () => void;
 }) {
-  const centered = ["recap", "brewing", "caughtup", "dailydone"].includes(card.kind);
+  const centered = ["recap", "brewing", "caughtup", "dailydone", "milestone"].includes(card.kind);
   return (
     <article
       aria-label={`${CARD_KIND_LABELS[card.kind]}: ${card.title}`}
@@ -753,13 +847,14 @@ export function CardView({
       className="mx-auto flex h-full w-full max-w-2xl flex-col px-4 pb-3 pt-4 sm:px-6"
     >
       <div className="flex min-h-0 flex-1 flex-col rounded-3xl border border-neuron-border bg-neuron-surface p-5 shadow-sm sm:p-7">
-        {!centered && <Header card={card} />}
+        {!centered && <Header card={card} onTrust={() => handlers.onTrust(card)} />}
         {/* my-auto centres short cards; long ones start at the top and scroll (justify-center would clip their top). */}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain py-4">
           <div className="my-auto w-full">
             {card.kind === "dailydone" ? <DailyDone card={card} onNext={onNext} /> : <Body card={card} handlers={handlers} />}
           </div>
         </div>
+        {card.path && <PathStrip path={card.path} interestName={card.interestName} />}
         {card.level && card.kind === "bite" && (
           <p className="mb-2 text-xs text-neuron-muted">
             {LEVEL_LABELS[card.level]}

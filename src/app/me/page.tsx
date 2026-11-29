@@ -53,6 +53,10 @@ export default async function MePage() {
         <Stat value={summary.quizAccuracy === null ? "–" : `${Math.round(summary.quizAccuracy * 100)}%`} label="quiz accuracy (30 days)" />
         <Stat value={due} label="due for review" />
       </div>
+      <Link href="/path" className="card mt-3 flex min-h-[44px] items-center justify-between !p-4 font-bold hover:border-neuron-accent">
+        <span>Your path: where you are in each field</span>
+        <span aria-hidden>→</span>
+      </Link>
       <Link href="/week" className="card mt-3 flex min-h-[44px] items-center justify-between !p-4 font-bold hover:border-neuron-accent">
         <span>Your week: ideas met, rabbit holes, how you did</span>
         <span aria-hidden>→</span>

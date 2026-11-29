@@ -9,6 +9,8 @@ A swipe feed for science and ideas. Same thumb motion as any other feed, except 
 - **Summary length** — every card can be read Brief (two sentences), Standard (a full paragraph) or In-depth (a few paragraphs), switchable on the card itself; the default is set in Settings. Older cards get their in-depth version written the first time anyone asks for it, then it is stored for everyone.
 - **Depth on demand** — every bite opens the full, sourced explainer behind it. From there: self-check questions, explain-it-back with feedback, follow-up topics, and "ask about this".
 - **Levels** — each field is followed at one of four levels, from first principles to research frontier, and is a sequence that builds on itself.
+- **Your path** — each field's sequence is shown in parts of ten entries, on the cards themselves and on the Path page. An entry is finished once you've read every bite in it; finishing a part brings up a completion card with what it added up to and what comes next.
+- **How we know this** — every card carries a label (e.g. "4 sources · checked", "Preprint") that opens where it came from: the sources, the source check's score and any claims it couldn't confirm, the evidence type of a research item, caveats for that kind of card, and open reader reports.
 - **Memory** — quiz answers and recall checks feed a spaced-repetition schedule (FSRS). Reviews are woven into the feed and collected on the Review tab.
 - **Knowledge map and score** — every idea in your fields, shaded by how well you've retained it.
 - **Library** — upload a PDF/EPUB or paste an article link for private chapter-by-chapter notes, released into your feed at a pace you set.

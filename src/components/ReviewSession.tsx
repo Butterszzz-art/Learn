@@ -5,12 +5,12 @@ import Link from "next/link";
 import type { FeedCard, CardEventName } from "@/lib/cardTypes";
 import { CardView } from "./feed/CardView";
 import type { CardHandlers } from "./feed/CardView";
-import { AskSheet, DeepDiveSheet, ReportSheet } from "./feed/Sheets";
+import { AskSheet, DeepDiveSheet, ReportSheet, TrustSheet } from "./feed/Sheets";
 
 /** One-at-a-time run through due reviews (or extra practice questions). */
 export function ReviewSession({ cards, emptyTitle, emptyText }: { cards: FeedCard[]; emptyTitle: string; emptyText: string }) {
   const [i, setI] = useState(0);
-  const [sheet, setSheet] = useState<{ type: "dive"; id: number } | { type: "ask"; card: FeedCard } | { type: "report"; card: FeedCard } | null>(null);
+  const [sheet, setSheet] = useState<{ type: "dive"; id: number } | { type: "ask"; card: FeedCard } | { type: "report"; card: FeedCard } | { type: "trust"; card: FeedCard } | null>(null);
 
   const onEvent = useCallback((cardId: number, event: CardEventName, value?: number) => {
     fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ events: [{ cardId, event, value }] }), keepalive: true }).catch(() => {});
@@ -21,6 +21,7 @@ export function ReviewSession({ cards, emptyTitle, emptyText }: { cards: FeedCar
       onOpenDeepDive: (id) => setSheet({ type: "dive", id }),
       onAsk: (card) => setSheet({ type: "ask", card }),
       onReport: (card) => setSheet({ type: "report", card }),
+      onTrust: (card) => setSheet({ type: "trust", card }),
       onRefresh: () => {},
     }),
     [onEvent]
@@ -48,6 +49,7 @@ export function ReviewSession({ cards, emptyTitle, emptyText }: { cards: FeedCar
       {sheet?.type === "dive" && <DeepDiveSheet deepDiveId={sheet.id} onClose={() => setSheet(null)} />}
       {sheet?.type === "ask" && <AskSheet card={sheet.card} onClose={() => setSheet(null)} />}
       {sheet?.type === "report" && <ReportSheet card={sheet.card} onClose={() => setSheet(null)} />}
+      {sheet?.type === "trust" && <TrustSheet card={sheet.card} onClose={() => setSheet(null)} onReport={() => setSheet({ type: "report", card: sheet.card })} onOpenDeepDive={(id) => setSheet({ type: "dive", id })} />}
     </div>
   );
 }
