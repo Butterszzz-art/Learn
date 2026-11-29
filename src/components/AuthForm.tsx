@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { safeNextPath } from "@/lib/nextPath";
 import Link from "next/link";
 import { postJson } from "@/lib/ui";
 import { LogoMark } from "@/components/brand/LogoMark";
@@ -13,6 +14,10 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Where to go after signing in, e.g. back to a study group invite. Read after mount (the server can't know).
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => setNext(safeNextPath(new URLSearchParams(window.location.search).get("next"))), []);
+  const carry = next ? `?next=${encodeURIComponent(next)}` : "";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -21,7 +26,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     const res = await postJson(`/api/auth/${mode}`, { email, password });
     if (res.ok) {
       // A full navigation, so the new session cookie is used for the first render.
-      window.location.assign("/");
+      window.location.assign(next ?? "/");
       return;
     }
     setError(res.error);
@@ -107,14 +112,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {mode === "login" ? (
             <>
               New here?{" "}
-              <Link href="/signup" className="font-bold text-neuron-accent">
+              <Link href={`/signup${carry}`} className="font-bold text-neuron-accent">
                 Create an account
               </Link>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <Link href="/login" className="font-bold text-neuron-accent">
+              <Link href={`/login${carry}`} className="font-bold text-neuron-accent">
                 Sign in
               </Link>
             </>

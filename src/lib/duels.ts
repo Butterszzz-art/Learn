@@ -68,7 +68,10 @@ export type CreateResult = { ok: true; code: string } | { ok: false; error: stri
 
 export async function createDuel(userId: number): Promise<CreateResult> {
   const dayAgo = new Date(Date.now() - 86400000).toISOString();
-  const recentCount = await client.execute({ sql: "SELECT COUNT(*) AS n FROM duels WHERE creator_user_id = ? AND created_at >= ?", args: [userId, dayAgo] });
+  const recentCount = await client.execute({
+    sql: "SELECT COUNT(*) AS n FROM duels WHERE creator_user_id = ? AND created_at >= ? AND group_id IS NULL",
+    args: [userId, dayAgo],
+  });
   if (Number((recentCount.rows[0] as any)?.n ?? 0) >= MAX_DUELS_PER_USER_DAY) return { ok: false, error: "That's plenty of duels for today. Try again tomorrow." };
   const cardIds = await pickDuelCards(userId);
   if (cardIds.length < DUEL_MIN) {
@@ -86,18 +89,22 @@ interface DuelRow {
   id: number;
   creatorUserId: number;
   cardIds: number[];
+  groupName: string | null; // set for a study group's weekly quiz
 }
 
 async function loadDuel(code: string): Promise<DuelRow | null> {
   if (!/^[A-Za-z0-9_-]{4,32}$/.test(code)) return null;
-  const res = await client.execute({ sql: "SELECT id, creator_user_id, card_ids FROM duels WHERE code = ?", args: [code] });
+  const res = await client.execute({
+    sql: "SELECT d.id, d.creator_user_id, d.card_ids, g.name AS group_name FROM duels d LEFT JOIN study_groups g ON g.id = d.group_id WHERE d.code = ?",
+    args: [code],
+  });
   const r = res.rows[0] as any;
   if (!r) return null;
   let cardIds: number[] = [];
   try {
     cardIds = (JSON.parse(r.card_ids) as unknown[]).map(Number).filter((n) => Number.isInteger(n));
   } catch {}
-  return { id: Number(r.id), creatorUserId: Number(r.creator_user_id), cardIds };
+  return { id: Number(r.id), creatorUserId: Number(r.creator_user_id), cardIds, groupName: r.group_name ?? null };
 }
 
 /** The questions with their answers, in the duel's order. Cards hidden since the duel began are left out. */
@@ -141,19 +148,22 @@ export async function getDuelView(code: string, viewerUserId: number | null): Pr
       args: [duel.id],
     }),
   ]);
-  const creatorName = ((creatorRes.rows[0] as any)?.display_name as string | null) || "A friend";
+  // A group quiz belongs to the group, not to whoever owns it.
+  const group = duel.groupName !== null;
+  const creatorName = group ? duel.groupName! : ((creatorRes.rows[0] as any)?.display_name as string | null) || "A friend";
   const entries = (entriesRes.rows as any[]).map((r) => ({
     id: Number(r.id),
     name: r.name,
     score: Number(r.score),
     total: Number(r.total),
-    isCreator: r.user_id !== null && Number(r.user_id) === duel.creatorUserId,
+    isCreator: !group && r.user_id !== null && Number(r.user_id) === duel.creatorUserId,
     isYou: viewerUserId !== null && r.user_id !== null && Number(r.user_id) === viewerUserId,
   }));
   return {
     code,
     creatorName,
-    isCreator: viewerUserId === duel.creatorUserId,
+    isCreator: !group && viewerUserId === duel.creatorUserId,
+    groupName: duel.groupName,
     questions: questions.map(({ correctIndex: _c, explanation: _e, ...q }) => q),
     entries,
   };

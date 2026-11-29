@@ -938,7 +938,32 @@ export const duels = sqliteTable("duels", {
   creatorUserId: integer("creator_user_id").notNull(),
   cardIds: text("card_ids").notNull(), // JSON number[]
   createdAt: text("created_at").notNull(),
+  groupId: integer("group_id"), // set for a study group's weekly quiz
+  period: text("period"), // ISO week ("2026-W48") of a group quiz
 });
+
+// study_groups — people following one field at one level together (see lib/groups.ts).
+export const studyGroups = sqliteTable("study_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  interestId: integer("interest_id").notNull(),
+  level: text("level").$type<Level>().notNull(),
+  ownerUserId: integer("owner_user_id").notNull(),
+  syllabusId: integer("syllabus_id"), // the owner's syllabus, shared with members
+  createdAt: text("created_at").notNull(),
+});
+
+export const studyGroupMembers = sqliteTable(
+  "study_group_members",
+  {
+    groupId: integer("group_id").notNull(),
+    userId: integer("user_id").notNull(),
+    memberName: text("member_name").notNull(), // what the group sees them as
+    joinedAt: text("joined_at").notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.groupId, t.userId] }) })
+);
 
 export const duelEntries = sqliteTable("duel_entries", {
   id: integer("id").primaryKey({ autoIncrement: true }),

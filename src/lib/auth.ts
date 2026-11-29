@@ -267,6 +267,9 @@ export async function deleteAccount(userId: number): Promise<void> {
     await client.execute({ sql: "DELETE FROM covered_topics WHERE chapter_id IN (SELECT id FROM book_chapters WHERE book_id = ?)", args: [bookId] });
     await client.execute({ sql: "DELETE FROM book_chapters WHERE book_id = ?", args: [bookId] });
   }
+  // Groups this person runs end; their memberships elsewhere go.
+  const { deleteGroupsForUser } = await import("./groups");
+  await deleteGroupsForUser(userId);
   const statements = [
     "DELETE FROM books WHERE user_id = ?",
     "DELETE FROM explain_backs WHERE user_id = ?",
