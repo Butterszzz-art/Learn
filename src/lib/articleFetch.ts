@@ -50,6 +50,48 @@ function extractTitle(rawHtml: string): string {
   return titleMatch ? htmlToText(titleMatch[1]) : "";
 }
 
+/** Inner HTML of every outermost `<tag>` block, with nesting balanced — a
+ * lazy regex would stop at the first closing tag, i.e. inside a nested
+ * block. An unclosed block runs to the end of the document. */
+export function outermostBlocks(html: string, tag: string): string[] {
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
+  const blocks: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let m; (m = re.exec(html)); ) {
+    if (!m[1]) {
+      if (depth++ === 0) start = m.index + m[0].length;
+    } else if (depth > 0 && --depth === 0) {
+      blocks.push(html.slice(start, m.index));
+    }
+  }
+  if (depth > 0) blocks.push(html.slice(start));
+  return blocks;
+}
+
+/**
+ * The page's main content block. Prefers an <article> or <main> block, since
+ * that's usually the piece without whatever site chrome survived the strips —
+ * but takes the one with the MOST text, not the first: many pages open with a
+ * short <article> (a "key points"/summary box, a teaser card, a related story)
+ * before the real body, and picking the first meant only that summary got
+ * summarized. Falls back to <body> when no candidate has real content.
+ */
+export function pickMainHtml(html: string): string {
+  const candidates = [...outermostBlocks(html, "article"), ...outermostBlocks(html, "main")];
+  let best = "";
+  let bestLen = 0;
+  for (const c of candidates) {
+    const len = htmlToText(c).length;
+    if (len > bestLen) {
+      best = c;
+      bestLen = len;
+    }
+  }
+  if (bestLen >= MIN_EXTRACTED_CHARS) return best;
+  return html.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html;
+}
+
 interface FetchedPage {
   title: string;
   text: string;
@@ -84,12 +126,7 @@ async function fetchAndExtract(url: string): Promise<FetchedPage | null> {
     const title = extractTitle(html);
     const stripped = stripBlocks(html, STRIP_BLOCK_TAGS);
 
-    // Prefer the <article> block when present — usually the actual piece,
-    // without whatever site chrome survived the strips above.
-    const articleMatch = stripped.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
-    const mainHtml = articleMatch ? articleMatch[1] : (stripped.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? stripped);
-
-    const text = htmlToText(mainHtml).slice(0, MAX_EXTRACTED_CHARS);
+    const text = htmlToText(pickMainHtml(stripped)).slice(0, MAX_EXTRACTED_CHARS);
     if (text.length < MIN_EXTRACTED_CHARS) return null;
     return { title, text };
   } catch (err) {
