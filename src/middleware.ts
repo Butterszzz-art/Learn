@@ -15,6 +15,7 @@ const PUBLIC_PREFIXES = [
   "/terms",
   "/s/", // public share pages
   "/d/", // friend duels, playable without an account
+  "/g/", // study group invites (the page itself asks people to sign in to join)
   "/api/auth/",
   "/api/og/",
   "/api/public/",

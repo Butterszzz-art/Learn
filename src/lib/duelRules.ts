@@ -23,6 +23,7 @@ export interface DuelView {
   code: string;
   creatorName: string;
   isCreator: boolean; // the viewer made this duel
+  groupName: string | null; // set when this is a study group's weekly quiz
   questions: DuelQuestion[]; // no answers until you've played
   entries: DuelEntrySummary[];
 }

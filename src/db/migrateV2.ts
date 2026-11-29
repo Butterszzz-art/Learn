@@ -193,6 +193,23 @@ const TABLES = [
     entry_token TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
   );`,
+  `CREATE TABLE IF NOT EXISTS study_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    interest_id INTEGER NOT NULL,
+    level TEXT NOT NULL,
+    owner_user_id INTEGER NOT NULL,
+    syllabus_id INTEGER,
+    created_at TEXT NOT NULL
+  );`,
+  `CREATE TABLE IF NOT EXISTS study_group_members (
+    group_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    member_name TEXT NOT NULL,
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY (group_id, user_id)
+  );`,
   `CREATE TABLE IF NOT EXISTS error_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,
@@ -204,6 +221,8 @@ const TABLES = [
 ];
 
 const COLUMNS: { table: string; column: string; ddl: string }[] = [
+  { table: "duels", column: "group_id", ddl: "ALTER TABLE duels ADD COLUMN group_id INTEGER;" },
+  { table: "duels", column: "period", ddl: "ALTER TABLE duels ADD COLUMN period TEXT;" },
   { table: "interests", column: "created_by_user_id", ddl: "ALTER TABLE interests ADD COLUMN created_by_user_id INTEGER;" },
   { table: "deep_dives", column: "seq", ddl: "ALTER TABLE deep_dives ADD COLUMN seq INTEGER;" },
   { table: "deep_dives", column: "origin", ddl: "ALTER TABLE deep_dives ADD COLUMN origin TEXT NOT NULL DEFAULT 'syllabus';" },
@@ -235,6 +254,9 @@ const INDEXES = [
   `CREATE INDEX IF NOT EXISTS user_cards_seen_idx ON user_cards(user_id, seen_at);`,
   `CREATE INDEX IF NOT EXISTS card_responses_card_idx ON card_responses(card_id);`,
   `CREATE INDEX IF NOT EXISTS duels_creator_idx ON duels(creator_user_id, created_at);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS duels_group_week_idx ON duels(group_id, period) WHERE group_id IS NOT NULL;`,
+  `CREATE INDEX IF NOT EXISTS study_group_members_user_idx ON study_group_members(user_id);`,
+  `CREATE INDEX IF NOT EXISTS study_groups_owner_idx ON study_groups(owner_user_id);`,
   `CREATE INDEX IF NOT EXISTS duel_entries_duel_idx ON duel_entries(duel_id, score);`,
   `CREATE INDEX IF NOT EXISTS duel_entries_ip_idx ON duel_entries(ip_hash, created_at);`,
   `CREATE INDEX IF NOT EXISTS user_cards_saved_idx ON user_cards(user_id, saved);`,

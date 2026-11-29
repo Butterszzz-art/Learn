@@ -110,13 +110,15 @@ export function DuelPlay({ code, initial, signedIn, defaultName }: { code: strin
     <div className="mx-auto max-w-xl py-6">
       {stage === "intro" && (
         <section className="card !p-6">
-          <p className="eyebrow">{view.isCreator ? "Your duel" : "A friend challenged you"}</p>
+          <p className="eyebrow">{view.groupName ? "Study group" : view.isCreator ? "Your duel" : "A friend challenged you"}</p>
           <h1 className="mt-2 font-display text-3xl font-bold leading-tight">
-            {view.isCreator ? "Play your own duel first" : `${view.creatorName} challenged you to a duel`}
+            {view.groupName ? `${view.groupName}: this week's quiz` : view.isCreator ? "Play your own duel first" : `${view.creatorName} challenged you to a duel`}
           </h1>
           <p className="mt-3 text-neuron-muted">
-            {qs.length} quick questions from what {view.isCreator ? "you" : view.creatorName} learned this week. You&apos;ll see the answers, with
-            explanations, at the end.
+            {view.groupName
+              ? `${qs.length} quick questions from what the group has been reading.`
+              : `${qs.length} quick questions from what ${view.isCreator ? "you" : view.creatorName} learned this week.`}{" "}
+            You&apos;ll see the answers, with explanations, at the end.
           </p>
           {checking ? (
             <p className="mt-5 text-sm text-neuron-muted" role="status">Loading…</p>
@@ -190,7 +192,11 @@ export function DuelPlay({ code, initial, signedIn, defaultName }: { code: strin
               <span className="text-3xl text-neuron-muted">/{review.total}</span>
             </p>
             <p className="mt-2 text-neuron-muted">
-              {view.isCreator ? "Now send it to a friend and see how they do." : versusLine(review, creator && !view.isCreator ? { name: creator.name, score: creator.score } : null)}
+              {view.isCreator
+                ? "Now send it to a friend and see how they do."
+                : view.groupName
+                  ? "Everyone in the group plays the same questions this week."
+                  : versusLine(review, creator ? { name: creator.name, score: creator.score } : null)}
             </p>
             {view.isCreator && (
               <button type="button" className="btn-primary mt-4" onClick={share}>

@@ -100,6 +100,7 @@ export default async function MePage() {
       )}
 
       <nav className="mt-8 grid gap-2 sm:grid-cols-2" aria-label="Account">
+        <Link href="/groups" className="card !p-4 font-bold hover:border-neuron-accent">Study groups</Link>
         <Link href="/saved" className="card !p-4 font-bold hover:border-neuron-accent">Saved cards</Link>
         <Link href="/settings" className="card !p-4 font-bold hover:border-neuron-accent">Settings and interests</Link>
         <Link href="/upgrade" className="card !p-4 font-bold hover:border-neuron-accent">{user.plan === "pro" ? "Your Pro plan" : "Neuron Pro"}</Link>

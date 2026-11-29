@@ -15,7 +15,7 @@
 //      trusting the model's own say-so. See deep_dives.syllabus_comparison
 //      in schema.ts.
 // ---------------------------------------------------------------------------
-import { db } from "@/db";
+import { db, client } from "@/db";
 import { syllabi, syllabusTopics } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { getAnthropicClient } from "./claude";
@@ -211,6 +211,8 @@ export async function deleteSyllabus(id: number, userId: number): Promise<void> 
   const own = await db.select({ id: syllabi.id }).from(syllabi).where(and(eq(syllabi.id, id), eq(syllabi.userId, userId))).limit(1);
   if (!own[0]) return;
   await db.delete(syllabusTopics).where(eq(syllabusTopics.syllabusId, id));
+  // Groups that shared it stop showing it.
+  await client.execute({ sql: "UPDATE study_groups SET syllabus_id = NULL WHERE syllabus_id = ?", args: [id] });
   await db.delete(syllabi).where(eq(syllabi.id, id));
 }
 
@@ -226,7 +228,24 @@ export interface SyllabusTopicContext {
  * consume. Empty array (not an error) when the interest has no attached
  * syllabus, which callers treat as "nothing to compare against". */
 export async function getSyllabusContext(userId: number, interestId: number): Promise<SyllabusTopicContext[]> {
-  const withTopics = await getSyllabiForInterest(userId, interestId);
+  const own = await getSyllabiForInterest(userId, interestId);
+  // Plus any syllabus a study group this person is in shares for the field.
+  const { groupSyllabusIds } = await import("./groups");
+  const sharedIds = (await groupSyllabusIds(userId, interestId)).filter((id) => !own.some((s) => s.id === id));
+  const shared: SyllabusWithTopics[] = [];
+  for (const id of sharedIds) {
+    const row = await db.select().from(syllabi).where(eq(syllabi.id, id)).limit(1);
+    if (!row[0]) continue;
+    const topicRows = await db.select().from(syllabusTopics).where(eq(syllabusTopics.syllabusId, id)).orderBy(asc(syllabusTopics.id));
+    shared.push({
+      id,
+      interestId: row[0].interestId,
+      name: row[0].name,
+      uploadedAt: row[0].uploadedAt,
+      topics: topicRows.map((t) => ({ id: t.id, topic: t.topic, reference: t.reference, referenceYear: t.referenceYear })),
+    });
+  }
+  const withTopics = [...own, ...shared];
   return withTopics.flatMap((s) =>
     s.topics.map((t) => ({ topic: t.topic, reference: t.reference, referenceYear: t.referenceYear, courseName: s.name }))
   );
