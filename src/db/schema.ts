@@ -779,6 +779,8 @@ export const CARD_TYPES = [
   "fact", // short curated fact
   "game", // opt-in brain game
   "estimate", // guess a number from a deep dive, then see the answer and the crowd
+  "order", // put the steps of a process from a deep dive in order
+  "match", // pair each idea a deep dive teaches with its definition
 ] as const;
 export type CardType = (typeof CARD_TYPES)[number];
 

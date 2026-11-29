@@ -11,6 +11,7 @@ import type { InterestWithConfig } from "./interests";
 import { assemblePage, computeAffinities, scoreCandidate, levelDistance, exploreEveryFor, DEFAULT_ASSEMBLE } from "./rank";
 import type { Candidate, RankContext } from "./rank";
 import type { CardEvent, FeedCard } from "./cardTypes";
+import { PRACTICE_KINDS } from "./cardTypes";
 import { getDueConcepts, gradeConcept, markConceptSeen } from "./learning";
 import { planWork } from "./engine/scheduler";
 import { isMuted, sweepIfDue } from "./mutes";
@@ -221,7 +222,7 @@ function parsePayload(raw: string): Record<string, any> {
   }
 }
 
-const AI_WRITTEN: CardType[] = ["bite", "quiz", "debate", "insight", "visual", "myth", "paper", "estimate"];
+const AI_WRITTEN: CardType[] = ["bite", "quiz", "debate", "insight", "visual", "myth", "paper", "estimate", "order", "match"];
 
 /** Adds the display fields a card needs (interest, concept and deep-dive names). */
 async function hydrate(rows: { card: CardRow; explore: boolean }[], userId: number): Promise<FeedCard[]> {
@@ -458,7 +459,7 @@ export async function getFeedPage(user: CurrentUser, req: FeedRequest = {}): Pro
   if (diveIds.length > 0) {
     const res = await client.execute({
       sql: `SELECT DISTINCT c.deep_dive_id AS id FROM cards c
-            WHERE c.deep_dive_id IN (${marks(diveIds.length)}) AND c.type != 'quiz'
+            WHERE c.deep_dive_id IN (${marks(diveIds.length)}) AND c.type NOT IN ('quiz','order','match')
               AND (EXISTS (SELECT 1 FROM user_cards uc WHERE uc.user_id = ? AND uc.card_id = c.id)
                    ${exclude.length ? `OR c.id IN (${marks(exclude.length)})` : ""})`,
       args: [...diveIds, user.id, ...exclude],
@@ -582,13 +583,13 @@ export async function recordEvents(userId: number, events: CardEvent[]): Promise
         if (ms < FAST_SKIP_MS) await set("skipped_fast = CASE WHEN completed = 1 THEN 0 ELSE 1 END");
         if (ms >= COMPLETED_MS) {
           await set("completed = 1, skipped_fast = 0");
-          if (info.conceptId && info.type !== "quiz") await markConceptSeen(userId, info.conceptId);
+          if (info.conceptId && !PRACTICE_KINDS.includes(info.type as CardType)) await markConceptSeen(userId, info.conceptId);
         }
         break;
       }
       case "completed":
         await set("completed = 1, skipped_fast = 0");
-        if (info.conceptId && info.type !== "quiz") await markConceptSeen(userId, info.conceptId);
+        if (info.conceptId && !PRACTICE_KINDS.includes(info.type as CardType)) await markConceptSeen(userId, info.conceptId);
         break;
       case "skipped_fast":
         await set("skipped_fast = CASE WHEN completed = 1 THEN 0 ELSE 1 END");

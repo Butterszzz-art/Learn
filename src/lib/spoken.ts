@@ -53,6 +53,16 @@ export function spokenSegments(card: FeedCard): Segment[] {
         seg(p.explanation ?? card.body),
       ];
       break;
+    case "order": {
+      const steps: string[] = Array.isArray(p.steps) ? p.steps : [];
+      out = [seg(card.title, THINK), seg(`Here's the order. ${steps.map((x, i) => `${i + 1}: ${clean(x)}.`).join(" ")}`), seg(card.body)];
+      break;
+    }
+    case "match": {
+      const pairs: { term: string; definition: string }[] = Array.isArray(p.pairs) ? p.pairs : [];
+      out = [seg(`Match each idea from ${card.title}.`), ...pairs.map((x) => seg(`${clean(x.term)}: ${clean(x.definition)}`))];
+      break;
+    }
     case "debate":
       out = [seg(card.title), seg(`The claim: ${clean(p.claim)}`, 1500), seg(`The strongest case against it: ${card.body}`)];
       break;

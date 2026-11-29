@@ -10,6 +10,8 @@ import type { Level } from "@/db/schema";
 import { generateJson } from "../ai";
 import { upsertCard, upsertConcept, addConceptEdge, baseDifficulty } from "./cards";
 import type { BitePayload, QuizPayload, MythPayload, VisualPayload, EstimatePayload } from "../cardTypes";
+import { validSequence, matchPairs } from "../practice";
+import type { SequenceDraft } from "../practice";
 
 interface Expansion {
   concepts: { name: string; definition: string; difficulty: number; prerequisites: string[] }[];
@@ -28,6 +30,7 @@ interface Expansion {
   myth: { applicable: boolean; myth: string; fact: string };
   diagram: { applicable: boolean; mermaid: string; caption: string };
   estimate: { applicable: boolean; question: string; answer: number; unit: string; min: number; max: number; explanation: string };
+  sequence: SequenceDraft;
 }
 
 const SCHEMA = {
@@ -183,8 +186,32 @@ const SCHEMA = {
       required: ["applicable", "question", "answer", "unit", "min", "max", "explanation"],
       additionalProperties: false,
     },
+    sequence: {
+      type: "object",
+      description:
+        "A 'put it in order' card: the reader arranges the steps of a process the entry describes. applicable=false " +
+        "unless the entry walks through a real sequence (a mechanism, a pathway, a historical chain of events, a " +
+        "method) whose order matters and is stated in the entry. Never invent or reorder steps.",
+      properties: {
+        applicable: { type: "boolean" },
+        prompt: { type: "string", description: "What is being ordered, e.g. 'Put the steps of a nerve signal in order.' Max 14 words." },
+        steps: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 3,
+          maxItems: 6,
+          description:
+            "The steps in the correct order, as the entry gives them. Each 3-14 words, readable on its own, and " +
+            "worded so its position can't be guessed from the wording alone (no 'first', 'then', 'finally', no numbers).",
+        },
+        explanation: { type: "string", description: "1-2 sentences on why the order is what it is." },
+        conceptIndex: { type: "integer", description: "0-based index into concepts this process belongs to, or -1." },
+      },
+      required: ["applicable", "prompt", "steps", "explanation", "conceptIndex"],
+      additionalProperties: false,
+    },
   },
-  required: ["concepts", "bites", "quiz", "followUps", "insight", "myth", "diagram", "estimate"],
+  required: ["concepts", "bites", "quiz", "followUps", "insight", "myth", "diagram", "estimate", "sequence"],
   additionalProperties: false,
 } as const;
 
@@ -229,6 +256,40 @@ export function validEstimate(e: Expansion["estimate"] | undefined, content: str
   const close = (a: number, b: number) => Math.abs(a - b) <= Math.abs(b) * 1e-9 + 1e-9;
   if (!numbersInText(content).some((n) => close(n, answer))) return null;
   return { answer, unit: (e.unit ?? "").trim().slice(0, 24), min, max, explanation: (e.explanation ?? "").trim() };
+}
+
+/**
+ * Adds a "match it up" card to an entry from the concepts it teaches (no AI
+ * call: the definitions are the knowledge map's own). Safe to call again.
+ */
+export async function addMatchCard(deepDiveId: number): Promise<boolean> {
+  const diveRes = await client.execute({
+    sql: "SELECT id, interest_id, level, topic FROM deep_dives WHERE id = ? AND origin != 'monthly'",
+    args: [deepDiveId],
+  });
+  const dive = diveRes.rows[0] as any;
+  if (!dive) return false;
+  const conceptRes = await client.execute({
+    sql: `SELECT DISTINCT k.id, k.name, k.definition FROM concepts k
+          WHERE k.owner_user_id IS NULL
+            AND (k.deep_dive_id = ? OR k.id IN (SELECT concept_id FROM cards WHERE deep_dive_id = ? AND type IN ('bite','quiz') AND concept_id IS NOT NULL))
+          ORDER BY k.difficulty, k.id`,
+    args: [deepDiveId, deepDiveId],
+  });
+  const payload = matchPairs((conceptRes.rows as any[]).map((r) => ({ name: r.name, definition: r.definition })));
+  if (!payload) return false;
+  await upsertCard({
+    type: "match",
+    interestId: dive.interest_id === null ? null : Number(dive.interest_id),
+    level: dive.level,
+    deepDiveId,
+    seq: 40,
+    title: dive.topic,
+    body: "Match each idea to what it means.",
+    payload: payload as unknown as Record<string, unknown>,
+    dedupeKey: `dd${deepDiveId}:match`,
+  });
+  return true;
 }
 
 /** Basic structural check so a malformed diagram never reaches a reader. */
@@ -348,6 +409,21 @@ export async function expandDeepDive(input: ExpandInput): Promise<number | null>
     written++;
   }
 
+  const sequence = validSequence(exp.sequence);
+  if (sequence) {
+    await upsertCard({
+      ...base,
+      type: "order",
+      conceptId: conceptAt(exp.sequence.conceptIndex),
+      seq: seq++,
+      title: exp.sequence.prompt.trim(),
+      body: sequence.explanation,
+      payload: sequence as unknown as Record<string, unknown>,
+      dedupeKey: `dd${input.deepDiveId}:order`,
+    });
+    written++;
+  }
+
   if (exp.myth?.applicable && exp.myth.myth?.trim() && exp.myth.fact?.trim()) {
     const payload: MythPayload = { myth: exp.myth.myth.trim(), fact: exp.myth.fact.trim() };
     await upsertCard({
@@ -396,6 +472,8 @@ export async function expandDeepDive(input: ExpandInput): Promise<number | null>
     });
     written++;
   }
+
+  if (await addMatchCard(input.deepDiveId)) written++;
 
   const followUps = (exp.followUps ?? []).filter((f) => f.topic?.trim() && f.teaser?.trim());
   const selfCheck = validQuiz.map((q) => ({

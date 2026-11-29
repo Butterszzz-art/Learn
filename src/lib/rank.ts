@@ -7,6 +7,7 @@
 // to learn (prerequisites known, next in its series).
 import type { CardType, Level } from "@/db/schema";
 import { LEVELS } from "@/db/schema";
+import { PRACTICE_KINDS } from "./cardTypes";
 
 export interface Candidate {
   id: number;
@@ -163,10 +164,10 @@ export function assemblePage<T extends Candidate>(
       // Swap in the earliest unused card of the same deep dive.
       const first = byDive.get(c.deepDiveId)!.find((x) => !used.has(x.id));
       if (first) pick = first;
-      if (pick.type === "quiz" && !introduced.has(c.deepDiveId)) return null;
+      if (PRACTICE_KINDS.includes(pick.type) && !introduced.has(c.deepDiveId)) return null;
     }
     if (strict && runLength(pick.interestId) >= opts.maxSameInterestRun) return null;
-    if (strict && pick.type === "quiz" && out.length > 0 && out[out.length - 1].card.type === "quiz") return null;
+    if (strict && PRACTICE_KINDS.includes(pick.type) && out.length > 0 && PRACTICE_KINDS.includes(out[out.length - 1].card.type)) return null;
     return pick;
   };
 
@@ -197,7 +198,7 @@ export function assemblePage<T extends Candidate>(
       continue;
     }
     used.add(pick.id);
-    if (pick.deepDiveId !== null && pick.type !== "quiz") introduced.add(pick.deepDiveId);
+    if (pick.deepDiveId !== null && !PRACTICE_KINDS.includes(pick.type)) introduced.add(pick.deepDiveId);
     out.push({ card: pick, explore: false });
   }
   return out;

@@ -55,6 +55,20 @@ export interface EstimatePayload {
   max: number;
   explanation: string;
 }
+export interface OrderPayload {
+  steps: string[]; // in the correct order; the card shuffles them
+  explanation: string;
+}
+export interface MatchPayload {
+  pairs: { term: string; definition: string }[]; // the definitions are shuffled on the card
+}
+
+/**
+ * Practice kinds: they test an entry rather than teach it, so the feed only
+ * shows them once the reader has met that entry, and never two in a row.
+ */
+export const PRACTICE_KINDS: readonly CardType[] = ["quiz", "order", "match"];
+
 /** What other readers said on an interactive card. */
 export interface CrowdStats {
   responses: number;
@@ -108,6 +122,8 @@ export const CARD_KIND_LABELS: Record<FeedCard["kind"], string> = {
   fact: "Fact",
   game: "Brain game",
   estimate: "Guess the number",
+  order: "Put it in order",
+  match: "Match it up",
   review: "Remember this?",
   recap: "Recap",
   chapter: "From your library",
