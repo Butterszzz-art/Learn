@@ -34,3 +34,27 @@ export function sliderScale(min: number, max: number) {
       Math.round(log ? ((Math.log(v) - Math.log(min)) / (Math.log(max) - Math.log(min))) * 1000 : ((v - min) / (max - min)) * 1000),
   };
 }
+
+/**
+ * A fixed shuffle of 0..n-1 for a given seed (the card id), so a card shows
+ * the same order on every render and device. Never the identity order for
+ * n >= 2: an already-solved puzzle teaches nothing.
+ */
+export function seededOrder(n: number, seed: number): number[] {
+  const order = Array.from({ length: n }, (_, i) => i);
+  let x = (Math.abs(Math.floor(seed)) % 2147483646) + 1;
+  const next = () => (x = (x * 48271) % 2147483647) / 2147483647;
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  if (n >= 2 && order.every((v, i) => v === i)) order.push(order.shift()!);
+  return order;
+}
+
+/** How a sequencing or matching round went, in words. */
+export function slipVerdict(slips: number, gaveUp: boolean): { label: string; clean: boolean } {
+  if (gaveUp) return { label: "Here's how it goes", clean: false };
+  if (slips === 0) return { label: "Perfect", clean: true };
+  return { label: slips === 1 ? "Done, with one slip" : `Done, with ${slips} slips`, clean: false };
+}

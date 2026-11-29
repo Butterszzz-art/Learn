@@ -6,6 +6,7 @@ import { client } from "@/db";
 import { getMeta, setMeta } from "@/db/migrateV2";
 import { upsertCard, upsertConcept } from "./cards";
 import { paperCardForItem, firstSentence } from "./news";
+import { addMatchCard } from "./expand";
 import { DRILL_TYPE_LABELS } from "@/db/schema";
 import type { DrillType } from "@/db/schema";
 import type { QuizPayload, DebatePayload, GamePayload, ModelPayload } from "../cardTypes";
@@ -236,9 +237,26 @@ export async function reindexSearch(): Promise<number> {
   return n;
 }
 
+/** Entries expanded before "match it up" cards existed get one, built from their concepts (no AI call). */
+async function backfillMatchCards(): Promise<void> {
+  if (await getMeta(client, "match_cards_v1")) return;
+  const dives = await client.execute(
+    `SELECT d.id FROM deep_dives d
+     WHERE d.expanded_at IS NOT NULL AND d.origin != 'monthly'
+       AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.deep_dive_id = d.id AND c.type = 'match')`
+  );
+  for (const r of dives.rows as any[]) await addMatchCard(Number(r.id));
+  // Flagged entries keep their cards hidden.
+  await client.execute(
+    `UPDATE cards SET status = 'flagged' WHERE type = 'match' AND deep_dive_id IN (SELECT id FROM deep_dives WHERE status = 'flagged')`
+  );
+  await setMeta(client, "match_cards_v1", "1");
+}
+
 export async function bootstrapContent(): Promise<void> {
   await seedStaticCards();
   await backfillLegacyCards();
+  await backfillMatchCards();
   if ((await getMeta(client, "search_reindex_needed")) === "1") {
     await reindexSearch();
     await setMeta(client, "search_reindex_needed", "0");

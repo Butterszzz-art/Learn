@@ -14,7 +14,7 @@ export interface TrustChip {
 }
 
 /** Kinds that are cut from a deep dive, so their trust is the entry's. */
-export const ENTRY_KINDS: CardType[] = ["bite", "quiz", "visual", "myth", "estimate", "insight"];
+export const ENTRY_KINDS: CardType[] = ["bite", "quiz", "visual", "myth", "estimate", "insight", "order", "match"];
 
 const BADGE_CHIP: Record<SourceBadge, TrustChip> = {
   "peer-reviewed": { label: "Peer-reviewed", tone: "strong" },
@@ -171,6 +171,12 @@ export function caveatsFor(kind: CardType, opts: { unsourced?: boolean } = {}): 
       break;
     case "estimate":
       out.push("The answer is the number the entry itself states.");
+      break;
+    case "order":
+      out.push("The steps are the entry's own account of the process, in its order. Real processes can overlap or loop.");
+      break;
+    case "match":
+      out.push("The definitions are the ones this field's knowledge map holds for each idea. An idea first met in an earlier entry keeps that entry's definition.");
       break;
     case "insight":
       out.push("A practical takeaway drawn from the entry, not a tested claim in its own right. It isn't medical advice.");

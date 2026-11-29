@@ -12,10 +12,10 @@ import { interestStyle, formatDate, postJson } from "@/lib/ui";
 import { Icon } from "../Icon";
 import { Mermaid } from "../Mermaid";
 import { QuizBlock } from "./QuizBlock";
-import { formatNumber, guessVerdict, sliderScale } from "@/lib/interactive";
+import { formatNumber, guessVerdict, sliderScale, seededOrder, slipVerdict } from "@/lib/interactive";
 import { spokenSegments } from "@/lib/spoken";
 import { speakSegments, speechSupported } from "@/lib/speech";
-import { shareLink, tap } from "@/lib/native";
+import { shareLink, tap, feedback } from "@/lib/native";
 import { briefOf, clipAt } from "@/lib/summaryLength";
 import type { SummaryLength } from "@/lib/summaryLength";
 import { LengthSwitcher, useCardLength } from "./SummaryLength";
@@ -200,7 +200,10 @@ function Actions({ card, active, handlers, listening }: { card: FeedCard; active
             if (!saved) tap();
           }}
         />
-        <ActionButton icon="share" label={copied ? "Copied" : challenge ? "Challenge" : "Share"} onClick={share} />
+        {/* Practice rounds have no public page yet, so there's nothing to link to. */}
+        {card.kind !== "order" && card.kind !== "match" && (
+          <ActionButton icon="share" label={copied ? "Copied" : challenge ? "Challenge" : "Share"} onClick={share} />
+        )}
         <ActionButton icon="ask" label="Ask" onClick={() => handlers.onAsk(card)} />
         {speech.supported && !listening && <ActionButton icon={speech.speaking ? "stop" : "listen"} label={speech.speaking ? "Stop" : "Listen"} onClick={speech.toggle} active={speech.speaking} />}
         <ActionButton icon="more" label="Report" onClick={() => handlers.onReport(card)} />
@@ -449,6 +452,10 @@ function Body({ card, handlers }: { card: FeedCard; handlers: CardHandlers }) {
       return <DebateBody card={card} onAnswer={() => emit("completed")} />;
     case "estimate":
       return <EstimateBody card={card} onAnswer={() => emit("completed")} />;
+    case "order":
+      return <OrderBody card={card} onDone={(clean) => emit(clean ? "quiz_correct" : "quiz_incorrect")} />;
+    case "match":
+      return <MatchBody card={card} onDone={() => emit("completed")} />;
     case "insight":
       return (
         <div className="w-full">
@@ -689,6 +696,223 @@ function DebateBody({ card, onAnswer }: { card: FeedCard; onAnswer: () => void }
         <a href={p.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm font-extrabold text-neuron-accent">
           {p.sourceName ?? "Source"} <Icon name="external" className="h-4 w-4" />
         </a>
+      )}
+    </div>
+  );
+}
+
+function RoundResult({ slips, gaveUp, children }: { slips: number; gaveUp: boolean; children?: React.ReactNode }) {
+  const v = slipVerdict(slips, gaveUp);
+  return (
+    <div className="mt-4 rounded-2xl bg-neuron-surface2 p-4 text-sm leading-relaxed" aria-live="polite">
+      <p className={`mb-1 font-extrabold ${v.clean ? "text-neuron-accent3" : "text-neuron-text"}`}>{v.label}</p>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Put it in order: tap the steps of a process in the order they happen.
+ * A wrong tap flashes and counts as a slip; the step stays where it was.
+ */
+function OrderBody({ card, onDone }: { card: FeedCard; onDone: (clean: boolean) => void }) {
+  const steps: string[] = Array.isArray(card.payload.steps) ? card.payload.steps : [];
+  const shown = seededOrder(steps.length, card.cardId ?? 1);
+  const [placed, setPlaced] = useState(0); // steps[0..placed) are in place
+  const [slips, setSlips] = useState(0);
+  const [wrong, setWrong] = useState<number | null>(null);
+  const [gaveUp, setGaveUp] = useState(false);
+  const done = gaveUp || placed === steps.length;
+
+  function pick(i: number) {
+    if (done || i < placed) return;
+    if (i === placed) {
+      const next = placed + 1;
+      setPlaced(next);
+      setWrong(null);
+      if (next === steps.length) {
+        try {
+          feedback(slips === 0);
+        } catch {}
+        onDone(slips === 0);
+      } else tap();
+    } else {
+      setSlips(slips + 1);
+      setWrong(i);
+      try {
+        feedback(false);
+      } catch {}
+    }
+  }
+
+  return (
+    <div className="w-full">
+      <h2 className="font-display text-2xl font-bold leading-tight sm:text-3xl">{card.title}</h2>
+      <p className="mt-1 text-sm text-neuron-muted">{done ? "The order, as the entry gives it:" : `Tap the step that comes ${placed === 0 ? "first" : "next"}.`}</p>
+      {placed > 0 && !done && (
+        <ol className="mt-3 space-y-1.5" aria-label="Placed so far">
+          {steps.slice(0, placed).map((s, i) => (
+            <li key={s} className="flex items-start gap-2 text-[15px] font-semibold text-neuron-accent3">
+              <span aria-hidden className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neuron-accent3/20 text-[11px] font-extrabold">{i + 1}</span>
+              {s}
+            </li>
+          ))}
+        </ol>
+      )}
+      {done ? (
+        <ol className="mt-3 space-y-2">
+          {steps.map((s, i) => (
+            <li key={s} className="flex items-start gap-3 rounded-2xl border-2 border-neuron-accent3/50 bg-neuron-accent3/10 px-4 py-3 text-[15px] font-semibold leading-snug">
+              <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neuron-accent3 text-xs font-extrabold text-neuron-onaccent">{i + 1}</span>
+              {s}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="mt-3 grid gap-2" role="group" aria-label="Steps not yet placed">
+          {shown
+            .filter((i) => i >= placed)
+            .map((i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => pick(i)}
+                className={`min-h-[48px] w-full rounded-2xl border-2 px-4 py-3 text-left text-[15px] font-semibold leading-snug transition ${
+                  wrong === i ? "border-neuron-danger bg-neuron-danger/10" : "border-neuron-border bg-neuron-surface2 hover:border-neuron-accent/60"
+                }`}
+              >
+                {steps[i]}
+                {wrong === i && <span className="sr-only"> (not this one yet)</span>}
+              </button>
+            ))}
+        </div>
+      )}
+      {done ? (
+        <RoundResult slips={slips} gaveUp={gaveUp}>
+          {card.body}
+        </RoundResult>
+      ) : (
+        <button
+          type="button"
+          className="mt-3 text-sm font-bold text-neuron-muted underline-offset-2 hover:underline"
+          onClick={() => {
+            setGaveUp(true);
+            onDone(false);
+          }}
+        >
+          Show me the order
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Match it up: pick an idea, then the definition that fits it. */
+function MatchBody({ card, onDone }: { card: FeedCard; onDone: () => void }) {
+  const pairs: { term: string; definition: string }[] = Array.isArray(card.payload.pairs) ? card.payload.pairs : [];
+  const defOrder = seededOrder(pairs.length, (card.cardId ?? 1) * 31 + 7);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [matched, setMatched] = useState<Set<number>>(new Set());
+  const [wrong, setWrong] = useState<number | null>(null);
+  const [slips, setSlips] = useState(0);
+  const [gaveUp, setGaveUp] = useState(false);
+  const done = gaveUp || matched.size === pairs.length;
+
+  function pickDefinition(d: number) {
+    if (done || selected === null || matched.has(d)) return;
+    if (d === selected) {
+      const next = new Set(matched).add(d);
+      setMatched(next);
+      setSelected(null);
+      setWrong(null);
+      if (next.size === pairs.length) {
+        try {
+          feedback(slips === 0);
+        } catch {}
+        onDone();
+      } else tap();
+    } else {
+      setSlips(slips + 1);
+      setWrong(d);
+      try {
+        feedback(false);
+      } catch {}
+    }
+  }
+
+  return (
+    <div className="w-full">
+      <p className="eyebrow">From “{card.title}”</p>
+      <h2 className="mt-1 font-display text-2xl font-bold leading-tight">{done ? "The ideas, matched" : selected === null ? "Pick an idea…" : "…now its meaning"}</h2>
+      {done ? (
+        <dl className="mt-4 space-y-2">
+          {pairs.map((p) => (
+            <div key={p.term} className="rounded-2xl border-2 border-neuron-accent3/50 bg-neuron-accent3/10 px-4 py-3">
+              <dt className="text-[15px] font-extrabold">{p.term}</dt>
+              <dd className="mt-0.5 text-sm leading-snug text-neuron-text">{p.definition}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <>
+          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Ideas">
+            {pairs.map((p, i) =>
+              matched.has(i) ? null : (
+                <button
+                  key={p.term}
+                  type="button"
+                  aria-pressed={selected === i}
+                  onClick={() => {
+                    setSelected(selected === i ? null : i);
+                    setWrong(null);
+                  }}
+                  className={`min-h-[44px] rounded-full border-2 px-4 text-sm font-extrabold transition ${
+                    selected === i ? "border-[var(--ic)] bg-[var(--ic-soft)]" : "border-neuron-border bg-neuron-surface2 hover:border-neuron-accent/60"
+                  }`}
+                >
+                  {p.term}
+                </button>
+              )
+            )}
+          </div>
+          <div className="mt-4 grid gap-2" role="group" aria-label="Meanings">
+            {defOrder.map((d) => {
+              const isMatched = matched.has(d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  disabled={isMatched || selected === null}
+                  onClick={() => pickDefinition(d)}
+                  className={`min-h-[48px] w-full rounded-2xl border-2 px-4 py-3 text-left text-sm leading-snug transition disabled:cursor-default ${
+                    isMatched
+                      ? "border-neuron-accent3/50 bg-neuron-accent3/10"
+                      : wrong === d
+                        ? "border-neuron-danger bg-neuron-danger/10"
+                        : "border-neuron-border bg-neuron-surface2 enabled:hover:border-neuron-accent/60"
+                  }`}
+                >
+                  {isMatched && <span className="mb-0.5 block text-xs font-extrabold text-neuron-accent3">{pairs[d].term}</span>}
+                  {pairs[d].definition}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {done ? (
+        <RoundResult slips={slips} gaveUp={gaveUp} />
+      ) : (
+        <button
+          type="button"
+          className="mt-3 text-sm font-bold text-neuron-muted underline-offset-2 hover:underline"
+          onClick={() => {
+            setGaveUp(true);
+            onDone();
+          }}
+        >
+          Show me the answers
+        </button>
       )}
     </div>
   );

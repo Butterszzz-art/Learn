@@ -29,6 +29,13 @@ const EXPANSION = {
   followUps: [{ topic: "How myelin forms", teaser: "Next: the cells that wrap axons." }, { topic: "Neurotransmitter types", teaser: "Next: the chemical vocabulary." }],
   insight: { applicable: true, content: "Sleep protects the myelin you build while practising a skill." },
   myth: { applicable: true, myth: "We only use 10% of our brains.", fact: "Imaging shows activity across the whole brain over a day." },
+  sequence: {
+    applicable: true,
+    prompt: "Put the steps of a nerve signal in order.",
+    steps: ["Stimulus pushes the cell past threshold", "The spike runs down the axon", "Chemical messengers cross the cleft"],
+    explanation: "Each step sets off the next.",
+    conceptIndex: 0,
+  },
   diagram: { applicable: true, mermaid: 'flowchart LR\n  A["Stimulus"] --> B["Threshold reached"]\n  B --> C["Action potential"]', caption: "From stimulus to spike." },
 };
 
@@ -133,8 +140,12 @@ describe("writing and expanding a deep dive", () => {
 
     const byType = await db.client.execute({ sql: "SELECT type, COUNT(*) AS n FROM cards WHERE deep_dive_id = ? GROUP BY type", args: [dive.id] });
     const counts = Object.fromEntries((byType.rows as any[]).map((r) => [r.type, Number(r.n)]));
-    // 3 bites, 1 diagram, 1 myth, 1 valid quiz (the 3-option one is dropped), 1 insight.
-    expect(counts).toEqual({ bite: 3, visual: 1, myth: 1, quiz: 1, insight: 1 });
+    // 3 bites, 1 diagram, 1 put-it-in-order, 1 myth, 1 valid quiz (the 3-option one is dropped), 1 insight.
+    // No match card: the entry teaches only two ideas, and matching needs three.
+    expect(counts).toEqual({ bite: 3, visual: 1, order: 1, myth: 1, quiz: 1, insight: 1 });
+    const order = (await db.client.execute({ sql: "SELECT payload, concept_id FROM cards WHERE deep_dive_id = ? AND type = 'order'", args: [dive.id] })).rows[0] as any;
+    expect(JSON.parse(order.payload).steps).toHaveLength(3);
+    expect(order.concept_id).not.toBeNull();
 
     expect(await count("SELECT COUNT(*) AS n FROM concepts WHERE interest_id = ?", [neuroId])).toBe(2);
     const edge = await db.client.execute(
